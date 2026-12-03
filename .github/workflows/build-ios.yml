@@ -82,13 +82,19 @@ jobs:
           mkdir -p build/Payload
           cp -R "$APP" build/Payload/
           (cd build && zip -qry SanteIA.ipa Payload)
-          ls -lh build/SanteIA.ipa
+          # Variante sans droit HealthKit : si l'iPhone refuse de lancer l'app signée gratuitement
+          # avec HealthKit, celle-ci s'ouvre et lit Santé via le raccourci « Pont Santé ».
+          mkdir -p build/nohk/Payload
+          cp -R "$APP" build/nohk/Payload/
+          codesign --force --sign - --timestamp=none "build/nohk/Payload/$(basename "$APP")"
+          (cd build/nohk && zip -qry ../SanteIA-sans-HealthKit.ipa Payload)
+          ls -lh build/*.ipa
 
       - name: Garder le .ipa dans les artefacts du build
         uses: actions/upload-artifact@v4
         with:
           name: SanteIA-${{ github.run_number }}
-          path: build/SanteIA.ipa
+          path: build/*.ipa
           retention-days: 14
 
       - name: Publier la Release
@@ -97,8 +103,11 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: Santé IA — build ${{ github.run_number }}
           make_latest: true
-          files: build/SanteIA.ipa
+          files: |
+            build/SanteIA.ipa
+            build/SanteIA-sans-HealthKit.ipa
           body: |
             Sur l'iPhone : ouvre ce lien dans Safari, télécharge **SanteIA.ipa**,
             puis Partager → SideStore (ou SideStore → « + » → choisis le fichier).
+            Si l'app ne s'ouvre pas, installe **SanteIA-sans-HealthKit.ipa** et utilise le raccourci « Pont Santé ».
             Commit : ${{ github.sha }}
