@@ -4,7 +4,8 @@ import type { ExpoConfig } from 'expo/config';
 const BUILD = process.env.BUILD_NUMBER ?? '0';
 
 const config: ExpoConfig = {
-  name: 'Santé IA',
+  // Sans accent : Apple refuse les caractères spéciaux dans le nom d'App ID créé par SideStore.
+  name: 'Sante IA',
   slug: 'sante-ia',
   version: `1.0.${BUILD}`,
   scheme: 'santeia', // permet au raccourci d'ouvrir santeia://import?...
