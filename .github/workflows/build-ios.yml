@@ -86,7 +86,13 @@ jobs:
           # avec HealthKit, celle-ci s'ouvre et lit Santé via le raccourci « Pont Santé ».
           mkdir -p build/nohk/Payload
           cp -R "$APP" build/nohk/Payload/
-          codesign --force --sign - --timestamp=none "build/nohk/Payload/$(basename "$APP")"
+          # Sans --entitlements, codesign garde les droits existants : on passe donc une liste vide.
+          printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' \
+            '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
+            '<plist version="1.0"><dict/></plist>' > build/empty.entitlements
+          codesign --force --sign - --timestamp=none --entitlements build/empty.entitlements "build/nohk/Payload/$(basename "$APP")"
+          echo "Droits de la variante (doit être vide) :"
+          codesign -d --entitlements - "build/nohk/Payload/$(basename "$APP")"
           (cd build/nohk && zip -qry ../SanteIA-sans-HealthKit.ipa Payload)
           ls -lh build/*.ipa
 
