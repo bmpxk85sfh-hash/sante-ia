@@ -1,5 +1,19 @@
-import * as Notifications from 'expo-notifications';
 import type { Settings } from '../types';
+
+type N = typeof import('expo-notifications');
+let cached: N | null | undefined;
+/** Chargé à la demande : sans le module (build de diagnostic), les notifications sont simplement inactives. */
+function notif(): N | null {
+  if (cached === undefined) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      cached = require('expo-notifications') as N;
+    } catch {
+      cached = null;
+    }
+  }
+  return cached;
+}
 
 /**
  * Notifications locales uniquement (programmées sur l'iPhone, sans serveur) :
@@ -11,6 +25,8 @@ import type { Settings } from '../types';
 const DAILY_ID = 'bilan-du-soir';
 
 export function initNotifications(): void {
+  const Notifications = notif();
+  if (!Notifications) return;
   Notifications.setNotificationHandler({
     handleNotification: async () => ({
       shouldShowBanner: true,
@@ -22,6 +38,8 @@ export function initNotifications(): void {
 }
 
 export async function ensurePermission(): Promise<boolean> {
+  const Notifications = notif();
+  if (!Notifications) return false;
   const current = await Notifications.getPermissionsAsync();
   if (current.granted) return true;
   const asked = await Notifications.requestPermissionsAsync();
@@ -30,6 +48,8 @@ export async function ensurePermission(): Promise<boolean> {
 
 /** (Re)programme la notification quotidienne avec un aperçu du dernier bilan. */
 export async function scheduleDaily(settings: Settings, teaser?: string): Promise<boolean> {
+  const Notifications = notif();
+  if (!Notifications) return false;
   await Notifications.cancelScheduledNotificationAsync(DAILY_ID).catch(() => {});
   if (!settings.notifEnabled) return false;
   if (!(await ensurePermission())) return false;

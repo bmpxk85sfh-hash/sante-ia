@@ -1,0 +1,118 @@
+# Builds de diagnostic : plusieurs variantes compilées en parallèle pour trouver
+# ce qui fait fermer l'app au lancement. Publiées dans la Release « diagnostic » :
+#   https://github.com/<ton-pseudo>/sante-ia/releases/tag/diagnostic
+
+name: Diagnostic iOS
+
+on:
+  push:
+    branches: [diag]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  variante:
+    runs-on: macos-26
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nom: minimal # ni Santé, ni IA, ni notifications
+            retirer: '@react-native-ai/apple @kingstinct/react-native-healthkit @react-native-healthkit/core react-native-nitro-modules expo-notifications'
+            source: '0'
+          - nom: sans-ia
+            retirer: '@react-native-ai/apple'
+            source: '0'
+          - nom: sans-sante
+            retirer: '@kingstinct/react-native-healthkit @react-native-healthkit/core react-native-nitro-modules'
+            source: '0'
+          - nom: source # app complète, React Native compilé depuis les sources (sans frameworks précompilés)
+            retirer: ''
+            source: '1'
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Retirer des modules
+        if: matrix.retirer != ''
+        run: npm uninstall ${{ matrix.retirer }}
+
+      - name: Générer le projet iOS
+        run: |
+          if [ "${{ matrix.source }}" = "1" ]; then
+            export RCT_USE_RN_DEP=0 RCT_USE_PREBUILT_RNCORE=0
+          fi
+          npx expo prebuild --platform ios --clean
+
+      - name: Compiler en Release, sans signature
+        run: |
+          set -euo pipefail
+          WS=$(ls -d ios/*.xcworkspace | head -1)
+          SCHEME=$(basename "$WS" .xcworkspace)
+          xcodebuild archive -quiet -workspace "$WS" -scheme "$SCHEME" -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -archivePath build/App.xcarchive \
+            CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
+
+      - name: Empaqueter (sans aucun droit spécial)
+        run: |
+          set -euo pipefail
+          APP=$(ls -d build/App.xcarchive/Products/Applications/*.app | head -1)
+          printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' \
+            '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
+            '<plist version="1.0"><dict/></plist>' > build/empty.entitlements
+          if [ -d "$APP/Frameworks" ]; then
+            ls "$APP/Frameworks"
+            for f in "$APP"/Frameworks/*; do codesign --force --sign - --timestamp=none "$f"; done
+          fi
+          codesign --force --sign - --timestamp=none --entitlements build/empty.entitlements "$APP"
+          mkdir -p build/Payload && cp -R "$APP" build/Payload/
+          (cd build && zip -qry "SanteIA-${{ matrix.nom }}.ipa" Payload)
+          ls -lh build/*.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa-${{ matrix.nom }}
+          path: build/SanteIA-${{ matrix.nom }}.ipa
+          retention-days: 7
+
+  publier:
+    needs: variante
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ipa-*
+          merge-multiple: true
+          path: dist
+
+      - run: ls -lh dist
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: diagnostic
+          name: Diagnostic (variantes de test)
+          prerelease: true
+          make_latest: false
+          files: dist/*.ipa
+          body: |
+            Variantes pour trouver ce qui ferme l'app au lancement (toutes sans droit spécial) :
+            - **SanteIA-source.ipa** : app complète, React Native compilé depuis les sources.
+            - **SanteIA-minimal.ipa** : ni Santé, ni IA, ni notifications.
+            - **SanteIA-sans-ia.ipa** / **SanteIA-sans-sante.ipa** : un seul module retiré.
+            Commit : ${{ github.sha }}

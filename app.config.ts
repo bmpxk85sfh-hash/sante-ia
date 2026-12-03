@@ -1,5 +1,15 @@
 import type { ExpoConfig } from 'expo/config';
 
+// Les builds de diagnostic retirent certains modules natifs : on n'active leur plugin que s'ils sont installés.
+const installed = (m: string) => {
+  try {
+    (require as unknown as { resolve(id: string): string }).resolve(`${m}/package.json`);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 // Numéro de build fourni par GitHub Actions (1, 2, 3…) ; 0 en local.
 const BUILD = process.env.BUILD_NUMBER ?? '0';
 
@@ -22,7 +32,7 @@ const config: ExpoConfig = {
     },
   },
   plugins: [
-    [
+    ...(installed('@kingstinct/react-native-healthkit') ? [[
       '@kingstinct/react-native-healthkit',
       {
         NSHealthShareUsageDescription:
@@ -30,9 +40,11 @@ const config: ExpoConfig = {
         NSHealthUpdateUsageDescription: "Santé IA n'écrit rien dans Santé.",
         background: false,
       },
-    ],
+    ] as [string, unknown]] : []),
     // Notifications locales uniquement : pas de push (impossible avec un compte Apple gratuit).
-    ['expo-notifications', { enableRemoteNotifications: false }],
+    ...(installed('expo-notifications')
+      ? [['expo-notifications', { enableRemoteNotifications: false }] as [string, unknown]]
+      : []),
   ],
 };
 

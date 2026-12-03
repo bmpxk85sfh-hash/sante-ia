@@ -1,10 +1,18 @@
-import {
-  isHealthDataAvailable,
-  queryCategorySamples,
-  queryStatisticsCollectionForQuantity,
-  queryWorkoutSamples,
-  requestAuthorization,
-} from '@kingstinct/react-native-healthkit';
+// Chargé à la demande : si le module natif manque (build de diagnostic), l'app démarre quand même.
+type HK = typeof import('@kingstinct/react-native-healthkit');
+let cached: HK | null | undefined;
+function hk(): HK {
+  if (cached === undefined) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      cached = require('@kingstinct/react-native-healthkit') as HK;
+    } catch {
+      cached = null;
+    }
+  }
+  if (!cached) throw new Error('Module Santé absent de ce build');
+  return cached;
+}
 import type { DayRecord, SleepSegment, SleepStage, WorkoutEntry } from '../types';
 import { addDays, localDateKey, startOfLocalDay } from './dates';
 import { summarizeNights } from './sleep';
@@ -24,7 +32,7 @@ const STAGES: SleepStage[] = ['inBed', 'asleep', 'awake', 'core', 'deep', 'rem']
 
 export function healthAvailable(): boolean {
   try {
-    return isHealthDataAvailable();
+    return hk().isHealthDataAvailable();
   } catch {
     return false;
   }
@@ -32,7 +40,7 @@ export function healthAvailable(): boolean {
 
 /** Ouvre la fiche d'autorisation de Santé (lecture seule). */
 export async function connectHealth(): Promise<void> {
-  await requestAuthorization({ toRead: READ });
+  await hk().requestAuthorization({ toRead: READ });
 }
 
 /** Message lisible quand l'accès à Santé échoue (souvent : droit HealthKit perdu à la signature). */
@@ -56,7 +64,7 @@ async function dailySums(
   start: Date,
   end: Date,
 ): Promise<Record<string, number>> {
-  const res = await queryStatisticsCollectionForQuantity(
+  const res = await hk().queryStatisticsCollectionForQuantity(
     id,
     ['cumulativeSum'],
     start,
@@ -73,7 +81,7 @@ async function dailySums(
 }
 
 async function dailyRestingHR(start: Date, end: Date): Promise<Record<string, number>> {
-  const res = await queryStatisticsCollectionForQuantity(RHR, ['discreteAverage'], start, { day: 1 }, {
+  const res = await hk().queryStatisticsCollectionForQuantity(RHR, ['discreteAverage'], start, { day: 1 }, {
     filter: { date: { startDate: start, endDate: end } },
     unit: 'count/min',
   });
@@ -94,7 +102,7 @@ export async function readHealth(days = 8, now = new Date()): Promise<DayRecord[
   const updatedAt = now.toISOString();
 
   const [sleepSamples, steps, kcal, exercise, rhr, workouts] = await Promise.all([
-    queryCategorySamples(SLEEP, {
+    hk().queryCategorySamples(SLEEP, {
       limit: 0,
       ascending: true,
       filter: { date: { startDate: sleepStart, endDate: end } },
@@ -103,7 +111,7 @@ export async function readHealth(days = 8, now = new Date()): Promise<DayRecord[
     dailySums(KCAL, 'kcal', start, end),
     dailySums(EXERCISE, 'min', start, end),
     dailyRestingHR(start, end).catch(() => ({}) as Record<string, number>),
-    queryWorkoutSamples({ limit: 0, ascending: true, filter: { date: { startDate: start, endDate: end } } }),
+    hk().queryWorkoutSamples({ limit: 0, ascending: true, filter: { date: { startDate: start, endDate: end } } }),
   ]);
 
   const segments: SleepSegment[] = [];
