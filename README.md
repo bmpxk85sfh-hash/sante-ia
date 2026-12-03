@@ -23,10 +23,10 @@ iPhone : Safari télécharge SanteIA.ipa → SideStore le signe (Apple ID gratui
 
 À chaque modification poussée sur `main`, l'onglet **Actions** du dépôt lance « Build iOS » (20 à 30 min). À la fin, l'onglet **Releases** contient `SanteIA.ipa`.
 
-Lien fixe vers la dernière version (remplace `TON-PSEUDO`) :
+Lien fixe vers la dernière version :
 
 ```
-https://github.com/TON-PSEUDO/sante-ia/releases/latest/download/SanteIA.ipa
+https://github.com/bmpxk85sfh-hash/sante-ia/releases/latest/download/SanteIA.ipa
 ```
 
 Le dépôt doit rester **public** : les Mac de GitHub ne sont gratuits et illimités que pour les dépôts publics. Le code est visible, **tes données non** (elles ne sont jamais dans le dépôt).
